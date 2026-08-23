@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AuthStackParamList } from '../navigation/AuthStack';
 import { colors } from '../theme/colors';
+import { fonts } from '../theme/typography';
 import { register, AuthApiError } from '../services/authApi';
 import { SsoButtons } from '../components/SsoButtons';
 import { validatePassword, PASSWORD_HINT } from '../services/passwordValidation';
@@ -64,16 +66,18 @@ export function RegisterScreen({ navigation }: Props) {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-          <Text style={styles.title}>Create your account</Text>
-          <Text style={styles.subtitle}>Just a few details to get started.</Text>
-
-          <View style={styles.ssoSection}>
-            <SsoButtons />
+          <View style={styles.brandCircle}>
+            <Image source={require('../assets/mascot.png')} style={styles.brandImage} resizeMode="contain" />
           </View>
 
-          <View style={styles.form}>
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+          <View style={styles.titleGroup}>
+            <Text style={styles.title}>Create your account</Text>
+            <Text style={styles.subtitle}>Just a few details to get started.</Text>
+          </View>
 
+          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+          <View style={styles.box}>
             <View style={styles.field}>
               <Text style={styles.label}>First name</Text>
               <TextInput
@@ -82,7 +86,7 @@ export function RegisterScreen({ navigation }: Props) {
                 value={firstName}
                 onChangeText={setFirstName}
                 placeholder="Jane"
-                placeholderTextColor={colors.grayLight}
+                placeholderTextColor={colors.dim}
                 autoComplete="given-name"
                 editable={!loading}
               />
@@ -96,7 +100,7 @@ export function RegisterScreen({ navigation }: Props) {
                 value={lastName}
                 onChangeText={setLastName}
                 placeholder="Doe"
-                placeholderTextColor={colors.grayLight}
+                placeholderTextColor={colors.dim}
                 autoComplete="family-name"
                 editable={!loading}
               />
@@ -110,7 +114,7 @@ export function RegisterScreen({ navigation }: Props) {
                 value={email}
                 onChangeText={setEmail}
                 placeholder="you@example.com"
-                placeholderTextColor={colors.grayLight}
+                placeholderTextColor={colors.dim}
                 autoCapitalize="none"
                 autoComplete="email"
                 keyboardType="email-address"
@@ -126,7 +130,7 @@ export function RegisterScreen({ navigation }: Props) {
                 value={password}
                 onChangeText={(text) => setPassword(text.slice(0, 16))}
                 placeholder="e.g. Chillmama1!"
-                placeholderTextColor={colors.grayLight}
+                placeholderTextColor={colors.dim}
                 secureTextEntry
                 autoComplete="password-new"
                 maxLength={16}
@@ -142,20 +146,22 @@ export function RegisterScreen({ navigation }: Props) {
               disabled={loading}
             >
               {loading ? (
-                <ActivityIndicator color={colors.white} />
+                <ActivityIndicator color={colors.box} />
               ) : (
                 <Text style={styles.primaryButtonText}>Create account</Text>
               )}
             </Pressable>
           </View>
 
+          <SsoButtons />
+
           <Pressable
             testID="register-goto-login"
-            style={styles.linkRow}
+            style={styles.footerLink}
             onPress={() => navigation.replace('Login')}
           >
-            <Text style={styles.linkText}>
-              Already have an account? <Text style={styles.linkTextBold}>Log in</Text>
+            <Text style={styles.footerLinkText}>
+              Already have an account? <Text style={styles.footerLinkTextBold}>Log in</Text>
             </Text>
           </Pressable>
         </ScrollView>
@@ -167,7 +173,7 @@ export function RegisterScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: colors.cream,
+    backgroundColor: colors.screenBg,
   },
   flex: {
     flex: 1,
@@ -175,82 +181,102 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: 24,
-    paddingVertical: 32,
+    paddingTop: 34,
+    paddingBottom: 30,
+    gap: 16,
+  },
+  brandCircle: {
+    width: 58,
+    height: 58,
+    borderRadius: 999,
+    backgroundColor: colors.brand,
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  brandImage: {
+    width: 58,
+    height: 58,
+  },
+  titleGroup: {
+    gap: 4,
   },
   title: {
+    fontFamily: fonts.heading,
     fontSize: 26,
-    fontWeight: '900',
-    color: colors.ink,
+    color: colors.line,
   },
   subtitle: {
-    marginTop: 6,
-    fontSize: 14,
-    fontWeight: '500',
-    color: colors.gray,
-  },
-  ssoSection: {
-    marginTop: 24,
-  },
-  form: {
-    marginTop: 4,
+    fontFamily: fonts.bodyRegular,
+    fontSize: 13,
+    color: colors.muted,
   },
   errorText: {
-    marginTop: 16,
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.pink,
+    fontFamily: fonts.bodyBold,
+    fontSize: 13,
+    color: '#c0405a',
+  },
+  box: {
+    backgroundColor: colors.box,
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    borderRadius: 26,
+    padding: 16,
+    gap: 14,
   },
   field: {
-    marginTop: 20,
+    gap: 6,
   },
   label: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.ink2,
-    marginBottom: 6,
+    fontFamily: fonts.bodyExtraBold,
+    fontSize: 12,
+    color: colors.line,
   },
   hintText: {
-    marginTop: 6,
-    fontSize: 12,
-    fontWeight: '500',
-    color: colors.grayLight,
-    lineHeight: 16,
+    fontFamily: fonts.bodyRegular,
+    fontSize: 11.5,
+    color: colors.dim,
+    lineHeight: 15,
   },
   input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: colors.ink,
-    backgroundColor: colors.white,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    paddingHorizontal: 15,
+    paddingVertical: 11,
+    fontFamily: fonts.bodyRegular,
+    fontSize: 13.5,
+    backgroundColor: colors.screenBg,
+    color: colors.line,
   },
   primaryButton: {
-    marginTop: 28,
-    backgroundColor: colors.teal,
-    borderRadius: 24,
-    paddingVertical: 14,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    backgroundColor: colors.brand,
+    paddingVertical: 13,
     alignItems: 'center',
   },
   primaryButtonDisabled: {
     opacity: 0.7,
   },
   primaryButtonText: {
-    color: colors.white,
+    fontFamily: fonts.heading,
     fontSize: 16,
-    fontWeight: '700',
+    color: colors.box,
   },
-  linkRow: {
-    marginTop: 24,
+  footerLink: {
     alignItems: 'center',
   },
-  linkText: {
-    fontSize: 14,
-    color: colors.gray,
+  footerLinkText: {
+    fontFamily: fonts.bodyRegular,
+    fontSize: 12.5,
+    color: colors.muted,
   },
-  linkTextBold: {
-    color: colors.tealDark,
-    fontWeight: '700',
+  footerLinkTextBold: {
+    fontFamily: fonts.bodyExtraBold,
+    color: colors.muted,
   },
 });

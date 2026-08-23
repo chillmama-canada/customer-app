@@ -6,3 +6,8 @@ import { Platform } from 'react-native';
 const DEV_DEFAULT = Platform.OS === 'android' ? 'http://10.0.2.2:3001' : 'http://localhost:3001';
 
 export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? DEV_DEFAULT;
+
+// Printed once on startup so a real device's Metro log always shows exactly
+// which backend it's pointed at — the #1 thing to check when auth requests
+// fail with no other explanation.
+console.log('[config] API_BASE_URL =', API_BASE_URL);

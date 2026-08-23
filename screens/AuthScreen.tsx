@@ -3,6 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AuthStackParamList } from '../navigation/AuthStack';
 import { colors } from '../theme/colors';
+import { fonts } from '../theme/typography';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Auth'>;
 
@@ -10,14 +11,12 @@ export function AuthScreen({ navigation }: Props) {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.container}>
-        <Image
-          source={require('../assets/mascot.png')}
-          style={styles.logo}
-          resizeMode="contain"
-        />
+        <View style={styles.brandCircle}>
+          <Image source={require('../assets/mascot.png')} style={styles.brandImage} resizeMode="contain" />
+        </View>
         <Text style={styles.wordmark}>
           <Text style={styles.wordmarkInk}>Chill</Text>
-          <Text style={styles.wordmarkTeal}>mama</Text>
+          <Text style={styles.wordmarkBrand}>mama</Text>
         </Text>
         <Text style={styles.subtitle}>Log in or create an account to get started.</Text>
 
@@ -45,7 +44,7 @@ export function AuthScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: colors.cream,
+    backgroundColor: colors.screenBg,
   },
   container: {
     flex: 1,
@@ -53,26 +52,37 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 32,
   },
-  logo: {
+  brandCircle: {
+    width: 96,
+    height: 96,
+    borderRadius: 999,
+    backgroundColor: colors.brand,
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  brandImage: {
     width: 96,
     height: 96,
   },
   wordmark: {
-    marginTop: 12,
+    marginTop: 16,
+    fontFamily: fonts.heading,
     fontSize: 24,
-    fontWeight: '900',
   },
   wordmarkInk: {
-    color: colors.ink,
+    color: colors.line,
   },
-  wordmarkTeal: {
-    color: colors.teal,
+  wordmarkBrand: {
+    color: colors.brand,
   },
   subtitle: {
     marginTop: 8,
+    fontFamily: fonts.bodyRegular,
     fontSize: 14,
-    fontWeight: '500',
-    color: colors.gray,
+    color: colors.muted,
     textAlign: 'center',
   },
   actions: {
@@ -80,28 +90,30 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   primaryButton: {
-    backgroundColor: colors.teal,
-    borderRadius: 24,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    backgroundColor: colors.brand,
     paddingVertical: 14,
     alignItems: 'center',
   },
   primaryButtonText: {
-    color: colors.white,
+    fontFamily: fonts.heading,
     fontSize: 16,
-    fontWeight: '700',
+    color: colors.box,
   },
   secondaryButton: {
     marginTop: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    borderRadius: 999,
     paddingVertical: 14,
     alignItems: 'center',
-    backgroundColor: colors.white,
+    backgroundColor: colors.box,
   },
   secondaryButtonText: {
-    color: colors.ink,
+    fontFamily: fonts.heading,
     fontSize: 16,
-    fontWeight: '700',
+    color: colors.line,
   },
 });

@@ -73,6 +73,16 @@ async function post<T>(path: string, payload: unknown): Promise<T> {
     return response.data.data;
   } catch (err) {
     const axiosError = err as AxiosError<ApiErrorBody>;
+    // The generic "Something went wrong" message shown in the UI hides
+    // whether this was a bad response vs. the request never reaching the
+    // server at all (DNS/connection/timeout) — log the raw detail so a
+    // real-device failure is diagnosable from the Metro terminal.
+    console.error('[authApi]', path, {
+      code: axiosError.code,
+      message: axiosError.message,
+      status: axiosError.response?.status,
+      data: axiosError.response?.data,
+    });
     const message = axiosError.response?.data?.error ?? FALLBACK_ERROR_MESSAGE;
     throw new AuthApiError(message);
   }

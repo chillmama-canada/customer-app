@@ -11,6 +11,8 @@ export interface HelperRecommendation {
   serviceTitle: string;
   serviceId: string;
   isLiked: boolean;
+  areaName: string | null;
+  likesCount: number;
 }
 
 export interface HelperDetail extends HelperRecommendation {

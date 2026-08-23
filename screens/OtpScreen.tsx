@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AuthStackParamList } from '../navigation/AuthStack';
 import { colors } from '../theme/colors';
+import { fonts } from '../theme/typography';
 import { verifyOtp, resendOtp, AuthApiError } from '../services/authApi';
 import { saveTokens } from '../services/tokenStorage';
 import { useAuth } from '../contexts/AuthContext';
@@ -85,11 +87,17 @@ export function OtpScreen({ navigation, route }: Props) {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-          <Text style={styles.title}>Verify your email</Text>
-          <Text style={styles.subtitle}>
-            We sent a 6-digit code to <Text style={styles.emailText}>{email}</Text>. Enter it below
-            to finish creating your account.
-          </Text>
+          <View style={styles.brandCircle}>
+            <Image source={require('../assets/mascot.png')} style={styles.brandImage} resizeMode="contain" />
+          </View>
+
+          <View style={styles.titleGroup}>
+            <Text style={styles.title}>Verify your email</Text>
+            <Text style={styles.subtitle}>
+              We sent a 6-digit code to <Text style={styles.emailText}>{email}</Text>. Enter it below
+              to finish creating your account.
+            </Text>
+          </View>
 
           {error ? <Text style={styles.errorText}>{error}</Text> : null}
           {info ? <Text style={styles.infoText}>{info}</Text> : null}
@@ -107,33 +115,35 @@ export function OtpScreen({ navigation, route }: Props) {
             </Pressable>
           ) : null}
 
-          <View style={styles.field}>
-            <Text style={styles.label}>Verification code</Text>
-            <TextInput
-              testID="otp-code-input"
-              style={styles.otpInput}
-              value={otp}
-              onChangeText={(text) => setOtp(text.replace(/[^0-9]/g, '').slice(0, 6))}
-              placeholder="000000"
-              placeholderTextColor={colors.grayLight}
-              keyboardType="number-pad"
-              maxLength={6}
-              editable={!verifying}
-            />
-          </View>
+          <View style={styles.box}>
+            <View style={styles.field}>
+              <Text style={styles.label}>Verification code</Text>
+              <TextInput
+                testID="otp-code-input"
+                style={styles.otpInput}
+                value={otp}
+                onChangeText={(text) => setOtp(text.replace(/[^0-9]/g, '').slice(0, 6))}
+                placeholder="000000"
+                placeholderTextColor={colors.dim}
+                keyboardType="number-pad"
+                maxLength={6}
+                editable={!verifying}
+              />
+            </View>
 
-          <Pressable
-            testID="otp-verify-button"
-            style={[styles.primaryButton, (verifying || otp.length !== 6) && styles.primaryButtonDisabled]}
-            onPress={handleVerify}
-            disabled={verifying || otp.length !== 6}
-          >
-            {verifying ? (
-              <ActivityIndicator color={colors.white} />
-            ) : (
-              <Text style={styles.primaryButtonText}>Verify</Text>
-            )}
-          </Pressable>
+            <Pressable
+              testID="otp-verify-button"
+              style={[styles.primaryButton, (verifying || otp.length !== 6) && styles.primaryButtonDisabled]}
+              onPress={handleVerify}
+              disabled={verifying || otp.length !== 6}
+            >
+              {verifying ? (
+                <ActivityIndicator color={colors.box} />
+              ) : (
+                <Text style={styles.primaryButtonText}>Verify</Text>
+              )}
+            </Pressable>
+          </View>
 
           <Pressable
             testID="otp-resend-button"
@@ -170,7 +180,7 @@ export function OtpScreen({ navigation, route }: Props) {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: colors.cream,
+    backgroundColor: colors.screenBg,
   },
   flex: {
     flex: 1,
@@ -179,102 +189,131 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     paddingHorizontal: 24,
-    paddingVertical: 32,
+    paddingTop: 34,
+    paddingBottom: 30,
+    gap: 16,
+  },
+  brandCircle: {
+    width: 58,
+    height: 58,
+    borderRadius: 999,
+    backgroundColor: colors.brand,
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    alignSelf: 'center',
+  },
+  brandImage: {
+    width: 58,
+    height: 58,
+  },
+  titleGroup: {
+    gap: 4,
+    alignItems: 'center',
   },
   title: {
+    fontFamily: fonts.heading,
     fontSize: 26,
-    fontWeight: '900',
-    color: colors.ink,
+    color: colors.line,
   },
   subtitle: {
-    marginTop: 6,
-    fontSize: 14,
-    fontWeight: '500',
-    color: colors.gray,
-    lineHeight: 20,
+    fontFamily: fonts.bodyRegular,
+    fontSize: 13,
+    color: colors.muted,
+    lineHeight: 19,
+    textAlign: 'center',
   },
   emailText: {
-    fontWeight: '700',
-    color: colors.ink2,
+    fontFamily: fonts.bodyBold,
+    color: colors.line,
   },
   errorText: {
-    marginTop: 16,
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.pink,
+    fontFamily: fonts.bodyBold,
+    fontSize: 13,
+    color: '#c0405a',
+    textAlign: 'center',
   },
   infoText: {
-    marginTop: 16,
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.tealDark,
+    fontFamily: fonts.bodyBold,
+    fontSize: 13,
+    color: colors.brandDark,
+    textAlign: 'center',
   },
   devBanner: {
-    marginTop: 16,
-    borderWidth: 1,
-    borderColor: colors.pink,
-    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    borderRadius: 16,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    backgroundColor: colors.tealLightest,
+    backgroundColor: colors.butter,
   },
   devBannerText: {
+    fontFamily: fonts.bodySemiBold,
     fontSize: 12,
-    fontWeight: '600',
-    color: colors.ink2,
+    color: colors.line,
     lineHeight: 17,
   },
   devBannerCode: {
-    fontWeight: '900',
-    color: colors.tealDark,
+    fontFamily: fonts.bodyExtraBold,
+    color: colors.brandDark,
+  },
+  box: {
+    backgroundColor: colors.box,
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    borderRadius: 26,
+    padding: 16,
+    gap: 12,
   },
   field: {
-    marginTop: 24,
+    gap: 6,
   },
   label: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.ink2,
-    marginBottom: 6,
+    fontFamily: fonts.bodyExtraBold,
+    fontSize: 12,
+    color: colors.line,
   },
   otpInput: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 14,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: colors.line,
     paddingHorizontal: 14,
     paddingVertical: 14,
+    fontFamily: fonts.bodyExtraBold,
     fontSize: 28,
-    fontWeight: '800',
     letterSpacing: 12,
     textAlign: 'center',
-    color: colors.ink,
-    backgroundColor: colors.white,
+    color: colors.line,
+    backgroundColor: colors.screenBg,
   },
   primaryButton: {
-    marginTop: 28,
-    backgroundColor: colors.teal,
-    borderRadius: 24,
-    paddingVertical: 14,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    backgroundColor: colors.brand,
+    paddingVertical: 13,
     alignItems: 'center',
   },
   primaryButtonDisabled: {
     opacity: 0.7,
   },
   primaryButtonText: {
-    color: colors.white,
+    fontFamily: fonts.heading,
     fontSize: 16,
-    fontWeight: '700',
+    color: colors.box,
   },
   linkRow: {
-    marginTop: 20,
     alignItems: 'center',
   },
   linkText: {
-    fontSize: 14,
-    color: colors.gray,
+    fontFamily: fonts.bodyRegular,
+    fontSize: 12.5,
+    color: colors.muted,
   },
   linkTextBold: {
-    color: colors.tealDark,
-    fontWeight: '700',
+    fontFamily: fonts.bodyExtraBold,
+    color: colors.muted,
   },
 });
