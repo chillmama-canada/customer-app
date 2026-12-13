@@ -16,7 +16,8 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "ca.chillmama.customer"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -37,7 +38,9 @@
         }
       ],
       "expo-secure-store",
-      "expo-font"
+      "./plugins/withReleaseSigning",
+      "expo-font",
+      "@react-native-google-signin/google-signin"
     ]
   }
 }

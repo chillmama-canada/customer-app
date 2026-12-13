@@ -1,5 +1,5 @@
-import type { AxiosError } from 'axios';
 import { api } from './api';
+import { friendlyErrorMessage } from './apiError';
 
 export interface Category {
   id: string;
@@ -51,22 +51,14 @@ interface ApiSuccessBody<T> {
   message?: string;
 }
 
-interface ApiErrorBody {
-  success: false;
-  error: string;
-}
-
 export class BookingsApiError extends Error {}
-
-const FALLBACK_ERROR_MESSAGE = 'Something went wrong. Please try again.';
 
 async function get<T>(path: string): Promise<T> {
   try {
     const response = await api.get<ApiSuccessBody<T>>(path);
     return response.data.data;
   } catch (err) {
-    const axiosError = err as AxiosError<ApiErrorBody>;
-    throw new BookingsApiError(axiosError.response?.data?.error ?? FALLBACK_ERROR_MESSAGE);
+    throw new BookingsApiError(friendlyErrorMessage(err));
   }
 }
 
@@ -75,8 +67,7 @@ async function post<T>(path: string, payload: unknown): Promise<T> {
     const response = await api.post<ApiSuccessBody<T>>(path, payload);
     return response.data.data;
   } catch (err) {
-    const axiosError = err as AxiosError<ApiErrorBody>;
-    throw new BookingsApiError(axiosError.response?.data?.error ?? FALLBACK_ERROR_MESSAGE);
+    throw new BookingsApiError(friendlyErrorMessage(err));
   }
 }
 

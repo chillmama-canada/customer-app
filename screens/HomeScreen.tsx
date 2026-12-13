@@ -44,6 +44,21 @@ function SectionHeading({ title, onSeeAll }: { title: string; onSeeAll: () => vo
   );
 }
 
+// Shown in place of a rail that failed to load or came back empty, so a
+// section never silently renders as a blank strip.
+function RailMessage({ text, onRetry, testID }: { text: string; onRetry?: () => void; testID?: string }) {
+  return (
+    <View style={styles.railMessage} testID={testID}>
+      <Text style={styles.railMessageText}>{text}</Text>
+      {onRetry ? (
+        <Pressable onPress={onRetry} hitSlop={8}>
+          <Text style={styles.railRetryText}>Try again</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 export function HomeScreen({ navigation }: Props) {
   const { customer } = useAuth();
   const firstName = customer?.name?.split(' ')[0] ?? 'there';
@@ -56,9 +71,12 @@ export function HomeScreen({ navigation }: Props) {
     setActiveBanner(index);
   };
 
-  const { data: helpers, isLoading: helpersLoading } = useRecommendedHelpers();
-  const { data: services, isLoading: servicesLoading } = useMostBookedServices();
-  const { data: promotions, isLoading: promotionsLoading } = usePromotions();
+  const helpersQuery = useRecommendedHelpers();
+  const servicesQuery = useMostBookedServices();
+  const promotionsQuery = usePromotions();
+  const { data: helpers, isLoading: helpersLoading } = helpersQuery;
+  const { data: services, isLoading: servicesLoading } = servicesQuery;
+  const { data: promotions, isLoading: promotionsLoading } = promotionsQuery;
 
   const openHelperDetail = (helperId: string) => {
     navigation.navigate('ChillChat', { screen: 'HelperDetail', params: { helperId } });
@@ -117,9 +135,13 @@ export function HomeScreen({ navigation }: Props) {
           <SectionHeading title="Helpers near you" onSeeAll={notReady} />
           {helpersLoading ? (
             <ActivityIndicator color={colors.brand} style={styles.railLoading} />
+          ) : helpersQuery.isError ? (
+            <RailMessage testID="home-helpers-error" text="Couldn't load helpers." onRetry={() => helpersQuery.refetch()} />
+          ) : !helpers?.length ? (
+            <RailMessage testID="home-helpers-empty" text="No helpers to show yet." />
           ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
-              {(helpers ?? []).map((helper) => (
+              {helpers.map((helper) => (
                 <HomeHelperCard key={helper.id} helper={helper} onPress={() => openHelperDetail(helper.id)} />
               ))}
             </ScrollView>
@@ -130,9 +152,13 @@ export function HomeScreen({ navigation }: Props) {
           <SectionHeading title="Most booked services" onSeeAll={notReady} />
           {servicesLoading ? (
             <ActivityIndicator color={colors.brand} style={styles.railLoading} />
+          ) : servicesQuery.isError ? (
+            <RailMessage testID="home-services-error" text="Couldn't load popular services." onRetry={() => servicesQuery.refetch()} />
+          ) : !services?.length ? (
+            <RailMessage testID="home-services-empty" text="No popular services yet." />
           ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
-              {(services ?? []).map((service) => (
+              {services.map((service) => (
                 <HomeServiceCard key={service.serviceId} service={service} />
               ))}
             </ScrollView>
@@ -143,9 +169,13 @@ export function HomeScreen({ navigation }: Props) {
           <SectionHeading title="Perks for you" onSeeAll={() => navigation.navigate('Perks')} />
           {promotionsLoading ? (
             <ActivityIndicator color={colors.brand} style={styles.railLoading} />
+          ) : promotionsQuery.isError ? (
+            <RailMessage testID="home-perks-error" text="Couldn't load perks." onRetry={() => promotionsQuery.refetch()} />
+          ) : !promotions?.length ? (
+            <RailMessage testID="home-perks-empty" text="No perks right now. Check back soon." />
           ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
-              {(promotions ?? []).map((promo) => (
+              {promotions.map((promo) => (
                 <Pressable
                   key={promo.id}
                   testID={`home-perk-tile-${promo.id}`}
@@ -162,6 +192,28 @@ export function HomeScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
+  railMessage: {
+    marginHorizontal: 16,
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.line,
+    alignItems: 'center',
+    gap: 6,
+  },
+  railMessageText: {
+    fontFamily: fonts.bodyRegular,
+    fontSize: 13,
+    color: colors.muted,
+    textAlign: 'center',
+  },
+  railRetryText: {
+    fontFamily: fonts.bodyExtraBold,
+    fontSize: 13,
+    color: colors.line,
+  },
   root: {
     flex: 1,
     backgroundColor: colors.screenBg,

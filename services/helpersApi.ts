@@ -1,5 +1,5 @@
-import type { AxiosError } from 'axios';
 import { api } from './api';
+import { friendlyErrorMessage } from './apiError';
 
 export interface HelperRecommendation {
   id: string;
@@ -28,22 +28,14 @@ interface ApiSuccessBody<T> {
   message?: string;
 }
 
-interface ApiErrorBody {
-  success: false;
-  error: string;
-}
-
 export class HelpersApiError extends Error {}
-
-const FALLBACK_ERROR_MESSAGE = 'Something went wrong. Please try again.';
 
 async function get<T>(path: string): Promise<T> {
   try {
     const response = await api.get<ApiSuccessBody<T>>(path);
     return response.data.data;
   } catch (err) {
-    const axiosError = err as AxiosError<ApiErrorBody>;
-    const message = axiosError.response?.data?.error ?? FALLBACK_ERROR_MESSAGE;
+    const message = friendlyErrorMessage(err);
     throw new HelpersApiError(message);
   }
 }
@@ -53,8 +45,7 @@ async function post<T>(path: string, payload: unknown): Promise<T> {
     const response = await api.post<ApiSuccessBody<T>>(path, payload);
     return response.data.data;
   } catch (err) {
-    const axiosError = err as AxiosError<ApiErrorBody>;
-    throw new HelpersApiError(axiosError.response?.data?.error ?? FALLBACK_ERROR_MESSAGE);
+    throw new HelpersApiError(friendlyErrorMessage(err));
   }
 }
 
@@ -63,8 +54,7 @@ async function del<T>(path: string): Promise<T> {
     const response = await api.delete<ApiSuccessBody<T>>(path);
     return response.data.data;
   } catch (err) {
-    const axiosError = err as AxiosError<ApiErrorBody>;
-    throw new HelpersApiError(axiosError.response?.data?.error ?? FALLBACK_ERROR_MESSAGE);
+    throw new HelpersApiError(friendlyErrorMessage(err));
   }
 }
 

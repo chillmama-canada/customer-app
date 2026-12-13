@@ -11,3 +11,12 @@ export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? DEV_DEFAULT;
 // which backend it's pointed at — the #1 thing to check when auth requests
 // fail with no other explanation.
 console.log('[config] API_BASE_URL =', API_BASE_URL);
+
+// Google sign-in: the *Web application* OAuth client ID ("Chillmama Customer
+// App (Server)" in Google Cloud). The app asks Google for an ID token issued
+// to this client, and the backend only accepts tokens for it (env
+// GOOGLE_CLIENT_IDS). Not a secret. The separate Android client ID is never
+// referenced in code; Google matches it by package name + signing SHA-1.
+export const GOOGLE_WEB_CLIENT_ID =
+  process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ??
+  '9416682934-8i1u027r1lknef0od490t4ohn249s64i.apps.googleusercontent.com';

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -100,7 +99,7 @@ export function LoginScreen({ navigation }: Props) {
             <Pressable
               testID="login-forgot-password"
               style={styles.forgotLink}
-              onPress={() => Alert.alert('Coming soon', "Password reset isn't available yet.")}
+              onPress={() => navigation.navigate('ForgotPassword', { email: email.trim() || undefined })}
             >
               <Text style={styles.forgotLinkText}>Forgot password?</Text>
             </Pressable>
