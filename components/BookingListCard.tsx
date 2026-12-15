@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors } from '../theme/colors';
+import { formatDateTime } from '../services/time';
 import type { BookingListChatMessage } from '../hooks/useChatMessages';
 
 interface BookingListCardProps {
@@ -7,15 +8,8 @@ interface BookingListCardProps {
   onSelect: (bookingId: string) => void;
 }
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
+// Vancouver time — see services/time.ts.
+const formatDate = formatDateTime;
 
 export function BookingListCard({ message, onSelect }: BookingListCardProps) {
   const resolved = Boolean(message.selectedBookingId);

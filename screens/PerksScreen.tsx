@@ -1,7 +1,9 @@
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme/colors';
+import { useQuery } from '@tanstack/react-query';
 import { usePromotions } from '../hooks/usePromotions';
+import { getCredits } from '../services/bookingsApi';
 import type { Promotion } from '../services/promotionsApi';
 
 function isLightColor(hex: string): boolean {
@@ -26,6 +28,19 @@ function PromotionCard({ promotion }: { promotion: Promotion }) {
   );
 }
 
+// Service credit from a late cancel/reschedule (under 24h — OPEN-QUESTIONS.md
+// 2026-12-13). Used automatically on the next booking.
+function CreditBanner() {
+  const { data } = useQuery({ queryKey: ['credits'], queryFn: getCredits });
+  if (!data || data.availableCad <= 0) return null;
+  return (
+    <View testID="perks-credit" style={styles.creditCard}>
+      <Text style={styles.creditAmount}>${data.availableCad.toFixed(2)} credit</Text>
+      <Text style={styles.creditBody}>Used automatically on your next booking.</Text>
+    </View>
+  );
+}
+
 // Daily perks/discounts — reuses the same Promotion data the webapp admin
 // panel manages, not a separate mobile-only concept.
 export function PerksScreen() {
@@ -42,6 +57,7 @@ export function PerksScreen() {
   if (isError || !promotions || promotions.length === 0) {
     return (
       <SafeAreaView style={styles.centered} edges={['bottom']}>
+        <CreditBanner />
         <Text style={styles.emptyTitle}>No perks right now</Text>
         <Text style={styles.emptySubtitle}>Check back soon for daily perks and discounts.</Text>
       </SafeAreaView>
@@ -51,6 +67,7 @@ export function PerksScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
+        <CreditBanner />
         {promotions.map((promotion) => (
           <PromotionCard key={promotion.id} promotion={promotion} />
         ))}
@@ -60,6 +77,26 @@ export function PerksScreen() {
 }
 
 const styles = StyleSheet.create({
+  creditCard: {
+    alignSelf: 'stretch',
+    backgroundColor: colors.brand,
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    borderRadius: 20,
+    padding: 16,
+    marginBottom: 12,
+  },
+  creditAmount: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: colors.line,
+  },
+  creditBody: {
+    marginTop: 2,
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.line,
+  },
   safeArea: {
     flex: 1,
     backgroundColor: colors.white,

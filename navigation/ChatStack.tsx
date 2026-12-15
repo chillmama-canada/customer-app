@@ -6,7 +6,8 @@ import { ChatFlowProvider } from '../contexts/ChatFlowContext';
 import { colors } from '../theme/colors';
 
 export type ChatStackParamList = {
-  ChatHome: undefined;
+  // `manage` comes from the Bookings tab's Reschedule / Cancel buttons.
+  ChatHome: { manage?: { bookingId: string; action: 'reschedule' | 'cancel'; requestId: number } } | undefined;
   HelperDetail: { helperId: string };
 };
 

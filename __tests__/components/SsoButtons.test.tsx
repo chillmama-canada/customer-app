@@ -1,4 +1,3 @@
-import { Alert } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SsoButtons } from '../../components/SsoButtons';
 import { oauthSignIn, AuthApiError } from '../../services/authApi';
@@ -65,12 +64,17 @@ describe('SsoButtons — Google', () => {
 });
 
 describe('SsoButtons — Apple / Facebook', () => {
-  it('still say coming soon', async () => {
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  it('are shown as coming soon, with an inline note instead of signing in', async () => {
     await render(<SsoButtons />);
+    expect(screen.getByText('Continue with Apple')).toBeTruthy();
+    expect(screen.getByText('Continue with Facebook')).toBeTruthy();
+    expect(screen.getAllByText('Soon')).toHaveLength(2);
+
     await fireEvent.press(screen.getByTestId('sso-apple-button'));
+    expect(screen.getByTestId('sso-notice')).toHaveTextContent(/Apple sign-in is coming soon/);
     await fireEvent.press(screen.getByTestId('sso-facebook-button'));
-    expect(alert).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('sso-notice')).toHaveTextContent(/Facebook sign-in is coming soon/);
     expect(google).not.toHaveBeenCalled();
+    expect(oauth).not.toHaveBeenCalled();
   });
 });

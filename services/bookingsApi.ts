@@ -10,12 +10,14 @@ export interface Category {
 
 export interface UpcomingBooking {
   id: string;
+  serviceId: string;
   helperName: string;
   helperPhotoUrl: string | null;
   serviceTitle: string;
   scheduledAt: string;
   address: string | null;
   amountCad: number;
+  creditAppliedCad?: number;
   status: string;
 }
 
@@ -42,7 +44,29 @@ export interface CreatedBooking {
   scheduledAt: string;
   endsAt: string | null;
   amountCad: number;
+  creditAppliedCad?: number;
   status: string;
+}
+
+// Refund tier for cancelling/rescheduling now (OPEN-QUESTIONS.md 2026-12-13):
+// 48h+ → full refund, 24–48h → 50%, under 24h → full-value credit.
+export interface CancellationQuote {
+  tier: 'FULL_REFUND' | 'HALF_REFUND' | 'SERVICE_CREDIT';
+  hoursBeforeStart: number;
+  refundAmountCad: number;
+  creditCad: number;
+  summary: string;
+}
+
+export interface RescheduleResult {
+  booking: CreatedBooking;
+  previousBookingId: string;
+  quote: CancellationQuote;
+}
+
+export interface CreditsResult {
+  availableCad: number;
+  credits: Array<{ id: string; amountCad: number; remainingCad: number; fromServiceTitle: string; createdAt: string }>;
 }
 
 interface ApiSuccessBody<T> {
@@ -85,4 +109,20 @@ export function getSlots(serviceId: string, offset = 0): Promise<SlotsResult> {
 
 export function createBooking(payload: CreateBookingPayload): Promise<CreatedBooking> {
   return post<CreatedBooking>('/api/mobile/bookings', payload);
+}
+
+export function getCancellationQuote(bookingId: string): Promise<CancellationQuote> {
+  return get<CancellationQuote>(`/api/mobile/bookings/${bookingId}/cancel`);
+}
+
+export function cancelBooking(bookingId: string, reason?: string): Promise<CancellationQuote & { bookingId: string }> {
+  return post(`/api/mobile/bookings/${bookingId}/cancel`, reason ? { reason } : {});
+}
+
+export function rescheduleBooking(bookingId: string, scheduledAt: string): Promise<RescheduleResult> {
+  return post<RescheduleResult>(`/api/mobile/bookings/${bookingId}/reschedule`, { scheduledAt });
+}
+
+export function getCredits(): Promise<CreditsResult> {
+  return get<CreditsResult>('/api/mobile/credits');
 }

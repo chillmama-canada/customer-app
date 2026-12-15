@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors } from '../theme/colors';
+import { formatDateTime } from '../services/time';
 import type { SlotPickerChatMessage } from '../hooks/useChatMessages';
 
 interface SlotPickerProps {
@@ -8,15 +9,8 @@ interface SlotPickerProps {
   onRequestMore: () => void;
 }
 
-function formatSlot(iso: string): string {
-  return new Date(iso).toLocaleString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
+// Vancouver time — see services/time.ts.
+const formatSlot = formatDateTime;
 
 export function SlotPicker({ message, onSelectSlot, onRequestMore }: SlotPickerProps) {
   const disabled = Boolean(message.resolved);

@@ -3,6 +3,9 @@ import { getAccessToken, getRefreshToken, clearTokens } from '../services/tokenS
 import { saveCustomer, getCustomer, clearCustomer } from '../services/customerStorage';
 import { logout as logoutApi, type AuthCustomer } from '../services/authApi';
 import { queryClient } from '../services/queryClient';
+import { registerForPush, unregisterPush } from '../services/push';
+import { forgetKey } from '../services/memory/vault';
+import { forgetConversation } from '../services/butlerApi';
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 
@@ -50,6 +53,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Register this phone for reminder pushes whenever someone is signed in.
+  useEffect(() => {
+    if (status === 'authenticated') registerForPush();
+  }, [status]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       status,
@@ -63,6 +71,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setStatus('authenticated');
       },
       signOut: async () => {
+        // While still authenticated: stop this phone's reminder pushes. Then
+        // drop this login's conversation and the unlocked memory key, so the
+        // next person on this phone can't read them (the encrypted copies
+        // stay on the server, unlockable with the passphrase).
+        await unregisterPush();
+        if (customer) await Promise.all([forgetKey(customer.id), forgetConversation(customer.id)]);
         const refreshToken = await getRefreshToken();
         if (refreshToken) {
           await logoutApi({ refreshToken }).catch(() => {

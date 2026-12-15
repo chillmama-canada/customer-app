@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "customer-app",
+    "name": "Chillmama",
     "slug": "customer-app",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -40,7 +40,15 @@
       "expo-secure-store",
       "./plugins/withReleaseSigning",
       "expo-font",
-      "@react-native-google-signin/google-signin"
+      "@react-native-google-signin/google-signin",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#3ECFBC",
+          "defaultChannel": "butler"
+        }
+      ]
     ]
   }
 }

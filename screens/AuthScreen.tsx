@@ -1,16 +1,17 @@
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AuthStackParamList } from '../navigation/AuthStack';
 import { colors } from '../theme/colors';
 import { fonts } from '../theme/typography';
+import { SsoButtons } from '../components/SsoButtons';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Auth'>;
 
 export function AuthScreen({ navigation }: Props) {
   return (
     <SafeAreaView style={styles.safeArea}>
-      <View style={styles.container}>
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <View style={styles.brandCircle}>
           <Image source={require('../assets/mascot.png')} style={styles.brandImage} resizeMode="contain" />
         </View>
@@ -21,22 +22,24 @@ export function AuthScreen({ navigation }: Props) {
         <Text style={styles.subtitle}>Log in or create an account to get started.</Text>
 
         <View style={styles.actions}>
+          <SsoButtons divider="below" />
+
           <Pressable
             testID="auth-login-button"
             style={styles.primaryButton}
             onPress={() => navigation.navigate('Login')}
           >
-            <Text style={styles.primaryButtonText}>Log in</Text>
+            <Text style={styles.primaryButtonText}>Log in with email</Text>
           </Pressable>
           <Pressable
             testID="auth-register-button"
             style={styles.secondaryButton}
             onPress={() => navigation.navigate('Register')}
           >
-            <Text style={styles.secondaryButtonText}>Create account</Text>
+            <Text style={styles.secondaryButtonText}>Sign up with email</Text>
           </Pressable>
         </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -47,10 +50,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.screenBg,
   },
   container: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 32,
+    paddingHorizontal: 28,
+    paddingVertical: 24,
   },
   brandCircle: {
     width: 96,

@@ -1,5 +1,6 @@
 import type { HelperRecommendation } from '../services/helpersApi';
 import type { UpcomingBooking } from '../services/bookingsApi';
+import type { NewFact } from '../services/memory/knowledgeMap';
 
 export type ChatMessageRole = 'user' | 'assistant';
 
@@ -8,6 +9,8 @@ export interface TextChatMessage {
   kind: 'text';
   role: ChatMessageRole;
   text: string;
+  // Loaded from this login's saved (encrypted) history — already stored.
+  fromHistory?: boolean;
 }
 
 export interface QuickReplyOption {
@@ -60,6 +63,30 @@ export interface SlotPickerChatMessage {
   hasMore: boolean;
   resolved?: boolean;
   selectedSlot?: string;
+  // Set when these slots are for moving an existing booking.
+  rescheduleBookingId?: string;
+}
+
+// "Shall I remember that?" — only saved if the customer says yes.
+export interface MemoryProposalChatMessage {
+  id: string;
+  kind: 'memory-proposal';
+  role: 'assistant';
+  proposal: NewFact;
+  status: 'pending' | 'saving' | 'saved' | 'declined' | 'needs-setup';
+}
+
+export interface DividerChatMessage {
+  id: string;
+  kind: 'divider';
+  role: 'assistant';
+  label: string;
+}
+
+export interface TypingChatMessage {
+  id: string;
+  kind: 'typing';
+  role: 'assistant';
 }
 
 export type ChatMessage =
@@ -68,7 +95,10 @@ export type ChatMessage =
   | HelperCardsChatMessage
   | PreviousHelperChatMessage
   | BookingListChatMessage
-  | SlotPickerChatMessage;
+  | SlotPickerChatMessage
+  | MemoryProposalChatMessage
+  | DividerChatMessage
+  | TypingChatMessage;
 
 let idCounter = 0;
 export function nextMessageId(prefix: string): string {

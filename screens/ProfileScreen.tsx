@@ -54,6 +54,16 @@ export function ProfileScreen({ navigation }: Props) {
         </Pressable>
 
         <Pressable
+          testID="profile-memory-button"
+          style={styles.menuRow}
+          onPress={() => navigation.navigate('Memory')}
+        >
+          <Ionicons name="lock-closed" size={18} color={colors.tealDark} />
+          <Text style={styles.menuRowText}>Private memory</Text>
+          <Ionicons name="chevron-forward" size={18} color={colors.grayLight} />
+        </Pressable>
+
+        <Pressable
           testID="profile-logout-button"
           style={[styles.logoutButton, loggingOut && styles.logoutButtonDisabled]}
           onPress={handleLogout}

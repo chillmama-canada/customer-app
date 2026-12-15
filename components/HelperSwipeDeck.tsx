@@ -33,15 +33,26 @@ const OUT_OF_SCREEN_X = SCREEN_WIDTH * 1.5;
 const ANIMATION_DURATION = 220;
 
 export function HelperSwipeDeck({ helpers, onSwipeLeft, onLike, onViewDetail, onEmpty }: HelperSwipeDeckProps) {
+  // Skipping isn't permanent (decided 2026-12-13): skipped helpers are kept
+  // aside, and when the deck runs out the customer can go through them again.
+  const [queue, setQueue] = useState(helpers);
+  const [skipped, setSkipped] = useState<HelperRecommendation[]>([]);
   const [index, setIndex] = useState(0);
   const translateX = useSharedValue(0);
   const translateY = useSharedValue(0);
 
-  const current = helpers[index];
-  const upNext = helpers[index + 1];
+  const current = queue[index];
+  const upNext = queue[index + 1];
+
+  const reconsiderSkipped = () => {
+    setQueue(skipped);
+    setSkipped([]);
+    setIndex(0);
+  };
 
   const advance = (direction: 'left' | 'right', helper: HelperRecommendation) => {
     if (direction === 'left') {
+      setSkipped((prev) => [...prev, helper]);
       onSwipeLeft?.(helper);
     } else {
       onLike(helper);
@@ -52,7 +63,7 @@ export function HelperSwipeDeck({ helpers, onSwipeLeft, onLike, onViewDetail, on
 
     const nextIndex = index + 1;
     setIndex(nextIndex);
-    if (nextIndex >= helpers.length) {
+    if (nextIndex >= queue.length) {
       onEmpty?.();
     }
   };
@@ -112,7 +123,16 @@ export function HelperSwipeDeck({ helpers, onSwipeLeft, onLike, onViewDetail, on
         <View style={styles.emptyState}>
           <Ionicons name="checkmark-circle" size={40} color={colors.teal} />
           <Text style={styles.emptyTitle}>That's everyone for now</Text>
-          <Text style={styles.emptySubtitle}>Ask again later for more recommendations.</Text>
+          {skipped.length > 0 ? (
+            <Pressable testID="deck-reconsider" style={styles.reconsiderButton} onPress={reconsiderSkipped}>
+              <Ionicons name="refresh" size={16} color={colors.white} />
+              <Text style={styles.reconsiderText}>
+                Look at the {skipped.length} you skipped again
+              </Text>
+            </Pressable>
+          ) : (
+            <Text style={styles.emptySubtitle}>Ask again later for more recommendations.</Text>
+          )}
         </View>
       </View>
     );
@@ -231,6 +251,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 32,
+  },
+  reconsiderButton: {
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.teal,
+    borderRadius: 999,
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+  },
+  reconsiderText: {
+    color: colors.white,
+    fontSize: 14,
+    fontWeight: '700',
   },
   emptyTitle: {
     marginTop: 12,

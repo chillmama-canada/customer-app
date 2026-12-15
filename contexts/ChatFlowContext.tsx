@@ -5,7 +5,11 @@ import {
   getUpcomingBookings,
   getSlots,
   createBooking,
+  getCancellationQuote,
+  cancelBooking as cancelBookingApi,
+  rescheduleBooking,
   type Category,
+  type CancellationQuote,
   type UpcomingBooking,
 } from '../services/bookingsApi';
 import {
@@ -19,30 +23,53 @@ import {
   type ChatMessage,
   type QuickReplyOption,
 } from '../hooks/useChatMessages';
+import { formatDateTime } from '../services/time';
+import { queryClient } from '../services/queryClient';
 
-// Stand-in for real intent parsing until the AI backend is wired up — see
-// OPEN-QUESTIONS.md "AI chatbot backend architecture." The scripted routine
-// below (greeting -> upcoming bookings -> new service -> category ->
-// rebook-or-recommend -> swipe -> book -> confirm) runs once per login and
-// simulates what a real assistant would do; free text still gets the
-// simpler keyword-triggered swipe-deck shortcut from before.
+// Bookings tab, Home rail and Perks credit reflect a change right away.
+function refreshBookingData() {
+  queryClient.invalidateQueries({ queryKey: ['bookings'] }).catch(() => {});
+  queryClient.invalidateQueries({ queryKey: ['credits'] }).catch(() => {});
+}
+import { getUnlockedKey } from '../services/memory/vault';
+import {
+  factForAi,
+  isKnown,
+  loadFacts,
+  relevantFacts,
+  saveFact,
+  type MemoryFact,
+  type NewFact,
+} from '../services/memory/knowledgeMap';
+import {
+  appendHistory,
+  chatReply,
+  getNotices,
+  getOrCreateConversation,
+  loadHistory,
+  markNoticesRead,
+  type StoredChatLine,
+} from '../services/butlerApi';
+
+// The scripted Butler routine (greeting -> upcoming bookings -> new service
+// -> category -> rebook-or-recommend -> swipe -> book -> confirm) runs once
+// per login. Free text goes to the AI server on the user's GPU machine
+// (POST /api/mobile/chat/reply) with this conversation's recent turns and the
+// customer's relevant memories, decrypted on the phone; while that server is
+// offline the scripted routine answers instead.
+//
+// Each login has its own conversation (concurrent logins never mix). Text
+// messages are saved end-to-end encrypted once the customer has set up
+// private memory, and shown again when the chat reopens.
 const RESPONSE_DELAY_MS = 550;
 const BOOKING_INTENT_PATTERN = /\b(clean(?:ing)?|book(?:ing)?|helpers?|nann(?:y|ies)|babysit(?:ter|ting)?|sitter)\b/i;
+const MANAGE_INTENT_PATTERN = /\b(cancel(?:l?ing)?|reschedul(?:e|ing)|move my|change my booking)\b/i;
+const HISTORY_TURNS_FOR_AI = 20;
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  return date.toLocaleString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
 
 interface StartBookingParams {
   serviceId: string;
@@ -59,6 +86,12 @@ interface ChatFlowContextValue {
   requestMoreSlots: (messageId: string) => void;
   startBookingForService: (params: StartBookingParams) => void;
   likeHelper: (helper: HelperRecommendation) => void;
+  // From the Bookings tab's Reschedule / Cancel buttons.
+  manageBooking: (bookingId: string, action: 'reschedule' | 'cancel') => void;
+  respondToMemoryProposal: (messageId: string, accept: boolean) => void;
+  // Called when ChillChat regains focus: new reminders, and memory that was
+  // just set up or unlocked in Profile.
+  refresh: () => void;
 }
 
 const ChatFlowContext = createContext<ChatFlowContextValue | undefined>(undefined);
@@ -79,9 +112,34 @@ export function ChatFlowProvider({ children }: { children: ReactNode }) {
 
   const selectedCategoryRef = useRef<{ id: string; name: string } | null>(null);
   const greetedRef = useRef(false);
+  const conversationIdRef = useRef<string | null>(null);
+  const memoryKeyRef = useRef<Uint8Array | null>(null);
+  const factsRef = useRef<MemoryFact[]>([]);
+  const shownNoticeIdsRef = useRef(new Set<string>());
 
-  const appendMessages = useCallback((newMessages: ChatMessage[]) => {
-    setMessages((prev) => [...prev, ...newMessages]);
+  // Saves text messages to this login's encrypted history. Only possible
+  // once private memory is set up (the key encrypts them); best-effort.
+  const persist = useCallback((newMessages: ChatMessage[]) => {
+    const key = memoryKeyRef.current;
+    const conversationId = conversationIdRef.current;
+    if (!key || !conversationId) return;
+    const at = new Date().toISOString();
+    const lines: StoredChatLine[] = newMessages
+      .filter((m): m is Extract<ChatMessage, { kind: 'text' }> => m.kind === 'text' && !m.fromHistory)
+      .map((m) => ({ role: m.role, text: m.text, at }));
+    appendHistory(key, conversationId, lines).catch(() => {});
+  }, []);
+
+  const appendMessages = useCallback(
+    (newMessages: ChatMessage[]) => {
+      setMessages((prev) => [...prev, ...newMessages]);
+      persist(newMessages);
+    },
+    [persist]
+  );
+
+  const removeMessage = useCallback((messageId: string) => {
+    setMessages((prev) => prev.filter((m) => m.id !== messageId));
   }, []);
 
   const patchMessage = useCallback((messageId: string, patch: Partial<ChatMessage>) => {
@@ -238,21 +296,168 @@ export function ChatFlowProvider({ children }: { children: ReactNode }) {
     }
   }, [assistantTurn, text, quickReplies, askNewService]);
 
-  // ── Step 1: greeting, runs once per login ────────────────────────
+  // ── private memory: unlocked key + remembered facts ───────────────
+  const loadMemory = useCallback(async (): Promise<boolean> => {
+    if (!customer) return false;
+    const key = await getUnlockedKey(customer.id);
+    const changed = key !== memoryKeyRef.current;
+    memoryKeyRef.current = key;
+    if (key && changed) {
+      // Memory may have been reset (which deletes conversations) — make sure
+      // this login still has a live conversation to save into.
+      conversationIdRef.current = await getOrCreateConversation(customer.id).catch(() => conversationIdRef.current);
+      factsRef.current = await loadFacts(key).catch(() => factsRef.current);
+      // Proposals that were waiting for memory to be set up can be answered now.
+      setMessages((prev) =>
+        prev.map((m) => (m.kind === 'memory-proposal' && m.status === 'needs-setup' ? { ...m, status: 'pending' } : m))
+      );
+    }
+    return changed;
+  }, [customer]);
+
+  // ── reminders and other messages the server wrote for this customer ──
+  const showNotices = useCallback(async () => {
+    let notices;
+    try {
+      notices = await getNotices();
+    } catch {
+      return;
+    }
+    const fresh = notices.filter((n) => !shownNoticeIdsRef.current.has(n.id));
+    if (fresh.length === 0) return;
+    fresh.forEach((n) => shownNoticeIdsRef.current.add(n.id));
+    appendMessages(fresh.map((n) => text(n.text)));
+    markNoticesRead(fresh.map((n) => n.id)).catch(() => {});
+  }, [appendMessages, text]);
+
+  // ── Step 1: on open — earlier conversation, greeting, reminders, bookings ──
   useEffect(() => {
     if (greetedRef.current) return;
     greetedRef.current = true;
 
     (async () => {
+      if (customer) {
+        conversationIdRef.current = await getOrCreateConversation(customer.id).catch(() => null);
+        await loadMemory().catch(() => false);
+        const key = memoryKeyRef.current;
+        if (key && conversationIdRef.current) {
+          const lines = await loadHistory(key, conversationIdRef.current).catch(() => [] as StoredChatLine[]);
+          if (lines.length > 0) {
+            setMessages((prev) => [
+              { id: nextMessageId('divider'), kind: 'divider', role: 'assistant', label: 'Earlier' },
+              ...lines.map(
+                (l): ChatMessage => ({ id: nextMessageId('hist'), kind: 'text', role: l.role, text: l.text, fromHistory: true })
+              ),
+              { id: nextMessageId('divider'), kind: 'divider', role: 'assistant', label: 'Today' },
+              ...prev,
+            ]);
+          }
+        }
+      }
       await assistantTurn(() => [
         text(`Hi ${customer?.name?.split(' ')[0] ?? 'there'}! I'm your Chillmama assistant.`),
       ]);
+      await showNotices();
       await checkUpcomingBookings();
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const refresh = useCallback(() => {
+    if (!greetedRef.current) return;
+    loadMemory().catch(() => {});
+    showNotices();
+  }, [loadMemory, showNotices]);
+
+  // ── memory: "Shall I remember that?" ──────────────────────────────
+  const proposeMemory = useCallback(
+    (proposals: NewFact[]): ChatMessage[] =>
+      proposals
+        .filter((p) => !isKnown(factsRef.current, p))
+        .map((proposal) => ({
+          id: nextMessageId('memory'),
+          kind: 'memory-proposal' as const,
+          role: 'assistant' as const,
+          proposal,
+          status: 'pending' as const,
+        })),
+    []
+  );
+
+  const respondToMemoryProposal = useCallback(
+    (messageId: string, accept: boolean) => {
+      const msg = messagesRef.current.find((m) => m.id === messageId);
+      if (!msg || msg.kind !== 'memory-proposal' || (msg.status !== 'pending' && msg.status !== 'needs-setup')) return;
+
+      if (!accept) {
+        patchMessage(messageId, { status: 'declined' });
+        assistantTurn(() => [text("No problem, I won't keep that.")]);
+        return;
+      }
+      const key = memoryKeyRef.current;
+      if (!key) {
+        patchMessage(messageId, { status: 'needs-setup' });
+        return;
+      }
+      patchMessage(messageId, { status: 'saving' });
+      saveFact(key, msg.proposal)
+        .then((fact) => {
+          factsRef.current = [...factsRef.current, fact];
+          patchMessage(messageId, { status: 'saved' });
+        })
+        .catch(() => {
+          patchMessage(messageId, { status: 'pending' });
+          assistantTurn(() => [text("I couldn't save that just now. Please try again.")]);
+        });
+    },
+    [patchMessage, assistantTurn, text]
+  );
+
   // ── User interaction handlers ─────────────────────────────────────
+
+  const askAi = useCallback(
+    async (message: string) => {
+      const typing: ChatMessage = { id: nextMessageId('typing'), kind: 'typing', role: 'assistant' };
+      setMessages((prev) => [...prev, typing]);
+      const history = messagesRef.current
+        .filter((m): m is Extract<ChatMessage, { kind: 'text' }> => m.kind === 'text')
+        .slice(-HISTORY_TURNS_FOR_AI - 1, -1)
+        .map((m) => ({ role: m.role, content: m.text }));
+      let reply = null;
+      let failed = false;
+      try {
+        reply = conversationIdRef.current
+          ? await chatReply({
+              conversationId: conversationIdRef.current,
+              message,
+              history,
+              // Only this customer's facts that matter here, decrypted on the phone.
+              memory: relevantFacts(factsRef.current, message).map(factForAi),
+            })
+          : null;
+      } catch {
+        failed = true;
+      }
+      removeMessage(typing.id);
+
+      if (reply) {
+        appendMessages([text(reply.reply), ...proposeMemory(reply.memoryProposals as NewFact[])]);
+        return;
+      }
+      appendMessages([
+        text(
+          failed
+            ? "Sorry, I couldn't reply just now. I can still help you book a helper or manage your bookings."
+            : "I can't chat freely just yet, but I can help you book a helper or manage your bookings."
+        ),
+        quickReplies([
+          { id: 'menu:book', label: 'Book a service' },
+          { id: 'menu:bookings', label: 'My bookings' },
+        ]),
+      ]);
+    },
+    [appendMessages, removeMessage, proposeMemory, text, quickReplies]
+  );
 
   const sendFreeText = useCallback(
     (raw: string) => {
@@ -260,11 +465,15 @@ export function ChatFlowProvider({ children }: { children: ReactNode }) {
       if (!trimmed) return;
       appendMessages([{ id: nextMessageId('user'), kind: 'text', role: 'user', text: trimmed }]);
 
-      if (BOOKING_INTENT_PATTERN.test(trimmed)) {
+      if (MANAGE_INTENT_PATTERN.test(trimmed)) {
+        checkUpcomingBookings();
+      } else if (BOOKING_INTENT_PATTERN.test(trimmed)) {
         showRecommendations();
+      } else {
+        askAi(trimmed);
       }
     },
-    [appendMessages, showRecommendations]
+    [appendMessages, showRecommendations, checkUpcomingBookings, askAi]
   );
 
   const selectBooking = useCallback(
@@ -282,12 +491,124 @@ export function ChatFlowProvider({ children }: { children: ReactNode }) {
         text(
           `Your ${booking.serviceTitle} with ${booking.helperName} is scheduled for ${formatDateTime(
             booking.scheduledAt
-          )}${booking.address ? ` at ${booking.address}` : ''}. Fee: $${booking.amountCad.toFixed(0)} CAD.`
+          )}${booking.address ? ` at ${booking.address}` : ''}. Fee: ${booking.amountCad.toFixed(0)} CAD. What would you like to do?`
         ),
-        text("I can't reschedule or cancel bookings yet, but that's coming soon! Let me know if there's anything else."),
+        quickReplies([
+          { id: `manage:reschedule:${booking.id}`, label: 'Reschedule' },
+          { id: `manage:cancel:${booking.id}`, label: 'Cancel booking' },
+          { id: 'manage:none', label: 'Nothing, thanks' },
+        ]),
       ]);
     },
-    [patchMessage, appendMessages, assistantTurn, text]
+    [patchMessage, appendMessages, assistantTurn, text, quickReplies]
+  );
+
+  // ── cancel / reschedule (policy: OPEN-QUESTIONS.md 2026-12-13) ─────
+  const findBooking = useCallback(async (bookingId: string): Promise<UpcomingBooking | null> => {
+    try {
+      return (await getUpcomingBookings()).find((b) => b.id === bookingId) ?? null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const startCancel = useCallback(
+    (bookingId: string) => {
+      assistantTurn(async () => {
+        let quote: CancellationQuote;
+        try {
+          quote = await getCancellationQuote(bookingId);
+        } catch (err) {
+          return [text(err instanceof Error ? err.message : "I couldn't check that booking just now.")];
+        }
+        return [
+          text(`${quote.summary} Shall I cancel it?`),
+          quickReplies([
+            { id: `cancel-confirm:${bookingId}`, label: 'Yes, cancel it' },
+            { id: 'cancel-keep', label: 'No, keep it' },
+          ]),
+        ];
+      });
+    },
+    [assistantTurn, text, quickReplies]
+  );
+
+  const startReschedule = useCallback(
+    (bookingId: string) => {
+      assistantTurn(async () => {
+        const booking = await findBooking(bookingId);
+        if (!booking) return [text("I couldn't find that booking. It may have already changed.")];
+        let quote: CancellationQuote;
+        let slots;
+        try {
+          [quote, slots] = await Promise.all([getCancellationQuote(bookingId), getSlots(booking.serviceId, 0)]);
+        } catch (err) {
+          return [text(err instanceof Error ? err.message : "I couldn't check availability just now.")];
+        }
+        if (slots.slots.length === 0) {
+          return [text(`${booking.helperName} has no other open times right now. Please try again later.`)];
+        }
+        const policy =
+          quote.tier === 'FULL_REFUND'
+            ? "It's more than 48 hours away, so moving it costs nothing."
+            : quote.tier === 'HALF_REFUND'
+              ? `It's 24 to 48 hours away, so moving it counts as a cancellation with a 50% refund ($${quote.refundAmountCad.toFixed(2)}) and a new booking at the full price.`
+              : "It's less than 24 hours away, so the full amount becomes a credit that pays for the new time.";
+        return [
+          text(`${policy} Here are other times with ${booking.helperName}:`),
+          {
+            id: nextMessageId('slots'),
+            kind: 'slot-picker',
+            role: 'assistant',
+            serviceId: booking.serviceId,
+            helperName: booking.helperName,
+            serviceTitle: booking.serviceTitle,
+            slots: slots.slots,
+            hasMore: slots.hasMore,
+            rescheduleBookingId: bookingId,
+          },
+        ];
+      });
+    },
+    [assistantTurn, text, findBooking]
+  );
+
+  const confirmCancel = useCallback(
+    (bookingId: string) => {
+      assistantTurn(async () => {
+        try {
+          const result = await cancelBookingApi(bookingId);
+          refreshBookingData();
+          const outcome =
+            result.tier === 'SERVICE_CREDIT'
+              ? `You have a $${result.creditCad.toFixed(2)} credit, which I'll use on your next booking.`
+              : `Your refund of $${result.refundAmountCad.toFixed(2)} is recorded.`;
+          return [text(`Done, that booking is cancelled. ${outcome} Anything else I can help with?`)];
+        } catch (err) {
+          return [text(err instanceof Error ? err.message : "That didn't go through. Please try again.")];
+        }
+      });
+    },
+    [assistantTurn, text]
+  );
+
+  const manageBooking = useCallback(
+    (bookingId: string, action: 'reschedule' | 'cancel') => {
+      findBooking(bookingId).then((booking) => {
+        const label = booking ? `my ${booking.serviceTitle} on ${formatDateTime(booking.scheduledAt)}` : 'my booking';
+        appendMessages([
+          {
+            id: nextMessageId('user'),
+            kind: 'text',
+            role: 'user',
+            text: action === 'cancel' ? `Cancel ${label}` : `Reschedule ${label}`,
+          },
+        ]);
+        if (action === 'cancel') startCancel(bookingId);
+        else startReschedule(bookingId);
+      });
+    },
+    [findBooking, appendMessages, startCancel, startReschedule]
   );
 
   const selectQuickReply = useCallback(
@@ -312,6 +633,20 @@ export function ChatFlowProvider({ children }: { children: ReactNode }) {
         checkPreviousHelper(categoryId, categoryName);
       } else if (optionId === 'recommend') {
         showRecommendations(selectedCategoryRef.current?.id);
+      } else if (optionId.startsWith('manage:reschedule:')) {
+        startReschedule(optionId.slice('manage:reschedule:'.length));
+      } else if (optionId.startsWith('manage:cancel:')) {
+        startCancel(optionId.slice('manage:cancel:'.length));
+      } else if (optionId === 'manage:none') {
+        assistantTurn(() => [text("Okay! I'm here whenever you need me.")]);
+      } else if (optionId.startsWith('cancel-confirm:')) {
+        confirmCancel(optionId.slice('cancel-confirm:'.length));
+      } else if (optionId === 'cancel-keep') {
+        assistantTurn(() => [text("Good, it's still booked. Anything else?")]);
+      } else if (optionId === 'menu:book') {
+        askCategory();
+      } else if (optionId === 'menu:bookings') {
+        checkUpcomingBookings();
       } else if (optionId.startsWith('rebook:')) {
         const helperId = optionId.slice('rebook:'.length);
         assistantTurn(async () => {
@@ -322,7 +657,20 @@ export function ChatFlowProvider({ children }: { children: ReactNode }) {
         });
       }
     },
-    [patchMessage, appendMessages, askNewService, askCategory, checkPreviousHelper, showRecommendations, assistantTurn, text]
+    [
+      patchMessage,
+      appendMessages,
+      askNewService,
+      askCategory,
+      checkPreviousHelper,
+      showRecommendations,
+      assistantTurn,
+      text,
+      startReschedule,
+      startCancel,
+      confirmCancel,
+      checkUpcomingBookings,
+    ]
   );
 
   const startBookingForService = useCallback(
@@ -398,13 +746,41 @@ export function ChatFlowProvider({ children }: { children: ReactNode }) {
 
       assistantTurn(async () => {
         try {
+          if (msg.rescheduleBookingId) {
+            const { booking, quote } = await rescheduleBooking(msg.rescheduleBookingId, slotIso);
+            refreshBookingData();
+            const money =
+              quote.tier === 'HALF_REFUND'
+                ? ` A 50% refund of $${quote.refundAmountCad.toFixed(2)} is recorded for the old time.`
+                : '';
+            return [
+              text(
+                `Done! Your ${booking.serviceTitle} with ${booking.helperName} is now on ${formatDateTime(
+                  booking.scheduledAt
+                )}.${money} Anything else?`
+              ),
+            ];
+          }
           const booking = await createBooking({ serviceId: msg.serviceId, scheduledAt: slotIso });
+          refreshBookingData();
+          const credit = booking.creditAppliedCad
+            ? ` I used $${booking.creditAppliedCad.toFixed(2)} of your credit for it.`
+            : '';
           return [
             text(
               `You're all set! Your ${booking.serviceTitle} with ${booking.helperName} is confirmed for ${formatDateTime(
                 booking.scheduledAt
-              )}. Let me know if there's anything else I can help with.`
+              )}.${credit} Let me know if there's anything else I can help with.`
             ),
+            ...proposeMemory([
+              {
+                subject: 'customer',
+                relation: 'likes booking',
+                value: `${booking.helperName} for ${booking.serviceTitle}`,
+                category: 'helper',
+                source: 'booking',
+              },
+            ]),
           ];
         } catch (err) {
           return [
@@ -413,7 +789,7 @@ export function ChatFlowProvider({ children }: { children: ReactNode }) {
         }
       });
     },
-    [patchMessage, appendMessages, assistantTurn, text]
+    [patchMessage, appendMessages, assistantTurn, text, proposeMemory]
   );
 
   // Fire-and-forget on purpose — swiping should stay fluid, not pause for a
@@ -433,6 +809,9 @@ export function ChatFlowProvider({ children }: { children: ReactNode }) {
     requestMoreSlots,
     startBookingForService,
     likeHelper,
+    manageBooking,
+    respondToMemoryProposal,
+    refresh,
   };
 
   return <ChatFlowContext.Provider value={value}>{children}</ChatFlowContext.Provider>;

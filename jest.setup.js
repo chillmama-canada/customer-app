@@ -47,3 +47,22 @@ jest.mock('@expo/vector-icons', () => {
   const Icon = ({ name, ...props }) => React.createElement(Text, props, name);
   return new Proxy({ __esModule: true }, { get: (t, key) => (key in t ? t[key] : Icon) });
 });
+
+// Real randomness so the encryption tests exercise the actual cipher.
+jest.mock('expo-crypto', () => ({
+  getRandomBytes: (n) => new Uint8Array(require('crypto').randomBytes(n)),
+}));
+
+// Push needs a Firebase project and a device; tests only check it's wired.
+jest.mock('expo-notifications', () => ({
+  setNotificationHandler: jest.fn(),
+  setNotificationChannelAsync: jest.fn(async () => null),
+  getPermissionsAsync: jest.fn(async () => ({ granted: false })),
+  requestPermissionsAsync: jest.fn(async () => ({ granted: false })),
+  getDevicePushTokenAsync: jest.fn(async () => {
+    throw new Error('no Firebase in tests');
+  }),
+  getLastNotificationResponseAsync: jest.fn(async () => null),
+  addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  AndroidImportance: { HIGH: 4 },
+}));

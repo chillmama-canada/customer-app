@@ -1,4 +1,5 @@
-import { NavigationContainer } from '@react-navigation/native';
+import { useEffect } from 'react';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
 import * as ExpoSplashScreen from 'expo-splash-screen';
@@ -16,6 +17,10 @@ import { AuthStack } from './navigation/AuthStack';
 import { AppTabs } from './navigation/AppTabs';
 import { SplashScreen } from './screens/SplashScreen';
 import { queryClient } from './services/queryClient';
+import { onNotificationTap } from './services/push';
+import type { AppTabParamList } from './navigation/AppTabs';
+
+const navigationRef = createNavigationContainerRef<AppTabParamList>();
 
 ExpoSplashScreen.preventAutoHideAsync();
 
@@ -32,12 +37,23 @@ function RootNavigator() {
     Figtree_800ExtraBold,
   });
 
+  // A tapped reminder continues the conversation in ChillChat (decided
+  // 2026-12-13); ChatScreen picks up the new Butler notices when focused.
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    return onNotificationTap(() => {
+      const go = () => navigationRef.navigate('ChillChat', { screen: 'ChatHome' });
+      if (navigationRef.isReady()) go();
+      else setTimeout(go, 800);
+    });
+  }, [status]);
+
   if (status === 'loading' || !fontsLoaded) {
     return <SplashScreen />;
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
       {status === 'authenticated' ? <AppTabs /> : <AuthStack />}
     </NavigationContainer>
   );

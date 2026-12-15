@@ -16,7 +16,9 @@ A mobile app for customers (working parents in Vancouver) to find, book, and man
 - **Backend**: the *same* Chillmama Postgres database and Prisma schema as `chillmama-Webapp` — not a separate database. API access via `/api/mobile/` endpoints on the webapp's Next.js backend.
 - **File storage / CDN**: same Cloudflare R2 bucket as the webapp — helper photos, certificates, etc. are shared assets, not duplicated per app.
 - **State/data fetching**: `@tanstack/react-query`, matching the webapp's pattern.
-- **AI chatbot**: Claude API (Anthropic), via a backend proxy (not called directly from the mobile client) — see section 8.
+- **AI chatbot**: the user's own LLM/agent server on their GPU machine, reached from the VPS over VPN through an OpenAI-compatible API (`/v1/chat/completions`). The app never calls it directly — it goes through `POST /api/mobile/chat/reply` on the webapp, configured by `AI_SERVER_URL` / `AI_MODEL` in the VPS env. While it's offline, ChillChat falls back to the scripted Butler. (Decided 2026-12-13; supersedes the earlier Claude API plan.)
+- **Push notifications**: Firebase Cloud Messaging (decided 2026-12-13).
+- **Time zone**: everything customer-facing — slot grid, reminders, displayed times — is America/Vancouver.
 
 ## 3. Core user flows
 
@@ -39,7 +41,7 @@ Still a dating-app-style card stack. **Gesture mapping, current version**:
 - **Swipe left** = skip this helper, AI shows the next recommendation.
 - **Tap the card/image** = view full detail (opens the service/helper detail page — 3.3).
 - **Swipe right** = **like/save this helper** to the customer's liked-helpers list (see 3.6). This is a *different* meaning than swipe-right originally had (view detail) — that role is now handled by tap. Swipe-right doesn't skip past the card's usefulness to the current search; the AI should still let the customer continue browsing/deciding on this search after a like, not treat "liked" as equivalent to "selected for booking."
-- **Open question** (unchanged): does swipe-left permanently exclude that helper from this search, or could they resurface later?
+- **Swipe left is not permanent** (decided 2026-12-13): skipped helpers can be reconsidered — when the deck runs out the customer can go through the skipped ones again.
 
 ### 3.6 Liked helpers & AI prioritization (Decided — new)
 
@@ -56,13 +58,14 @@ Triggered by "Book an appointment." Checks both parties' availability, offers 3 
 ### 3.5 Calendar integration & AI-initiated reminders (Decided)
 
 **Reminders are initiated by the AI proactively within the chat**, not just as a passive push notification — consistent with the Butler persona. On booking confirmation, the app also creates a device calendar entry. The assistant should message the customer ahead of the service date/time as itself, in-conversation, which may also trigger a push notification if the app isn't open.
-- **Open question**: exact lead time(s) for reminders.
-- **Open question**: does tapping the reminder notification deep-link into Chat, or into My Bookings?
+- **Lead time** (decided 2026-12-13): 2 hours before the booking, never earlier than 9:00am Vancouver time — bookings starting before 11:00am are reminded at 8:00pm the evening before.
+- **Deep link** (decided): tapping the reminder opens ChillChat and continues the conversation.
+- **Cancel / reschedule** (decided): same tiers for both — 48h+ before start → full refund; 24–48h → 50% refund; under 24h → a credit worth the full amount, applied automatically to the next booking. Refunds are recorded per booking until a payment provider exists.
 
 ## 4. Screens & visual requirements (Decided — updated)
 
 - **Splash screen** — matches the website's branding: same logo (`chillmama.png`), same color/style language as the marketplace webfront.
-- **Login / Registration** — see section 5. **Social login buttons are icon-only** (Google, Apple, Facebook icons, no "Continue with..." text) to save vertical space.
+- **Login / Registration** — see section 5. **Social login buttons are full-width "Continue with Google / Apple / Facebook" buttons in each provider's own colours** — shown first on the welcome screen (above email log in / sign up) and below the form on Login/Register. (Changed 2026-12-13 at the user's request: the earlier icon-only circles tested as unclear. Apple/Facebook carry a "Soon" tag until their developer accounts exist.)
 - **Chat (home)** — primary screen. The post-login routine (3.1), recommendations (3.2), and general assistant interaction happen here. **Top bar**: Chillmama logo in the top-left corner, with a branded (colored, not plain white) background.
 - **Service/helper detail page** — reached by tapping a recommendation card (3.3). Back / Book an appointment buttons.
 - **Service category browsing** — each category shown with its own icon; **if a subcategory has no icon of its own, fall back to displaying its parent category's icon** rather than a blank/generic placeholder.
@@ -89,10 +92,14 @@ Triggered by "Book an appointment." Checks both parties' availability, offers 3 
 
 The AI must remember customer-specific context across sessions: language preference, location, past helpers used per task type, meal/dietary preferences, and other accumulated history — enabling the "remembers you" Butler experience rather than re-asking every time.
 
-**This is explicitly a privacy-sensitive feature and must be treated as such from the start, not retrofitted later**:
-- Per-customer memory data must be **encrypted** — clarify with the user whether this means encryption at rest (database-level, e.g. Postgres column encryption or encrypting sensitive fields before storage) versus end-to-end (client-side encryption the server itself can't read). These have very different implications for how the AI can actually *use* the memory to personalize responses — full end-to-end encryption would prevent server-side AI processing of that data, so this needs to be resolved before building.
-- Consider Canadian privacy law (PIPEDA) implications given this stores personal preference/history data about real families — data retention policy, and a way for the customer to view/delete their stored memory, are worth designing in from the start rather than bolting on later.
-- **Open question**: is this memory scoped per-customer only, or does anything ever get aggregated/anonymized for platform-level insights (e.g. "customers who book cleaning also often book X")? Different privacy posture depending on the answer — don't assume aggregation is fine without confirming.
+**Decided 2026-12-13 — built, see OPEN-QUESTIONS.md "Resolved":**
+- **End-to-end encrypted.** A memory key is created on the phone and wrapped with a passphrase only the customer knows (scrypt); the server stores only the wrapped key and XChaCha20-Poly1305 ciphertext (`services/memory/vault.ts`). For each chat message the app decrypts the relevant memories and sends them with that one request to the AI server, which must not store or log them. Chat history is encrypted the same way.
+- **Knowledge map**: per-customer fact graph (subject → relation → value) stored as encrypted records in the existing Postgres and searched on the phone (`services/memory/knowledgeMap.ts`). No server-side graph/vector database (it would need plaintext).
+- **Recovery**: the passphrase unlocks memory on a new phone; forgotten = unrecoverable (customer can wipe and start fresh).
+- **Learning**: no upfront form — when the AI spots a preference it asks "Shall I remember that?" and stores it only on Yes.
+- **Retention**: kept until the customer deletes it — one fact, or everything (memory, chat history, key) from Profile → Private memory.
+- **Isolation**: strictly per customer, never aggregated or anonymised for insights. This is the platform's top privacy rule.
+- **Conversations**: each login/device has its own conversation, so concurrent logins never mix.
 
 ## 7. Phase 2 (not built yet, documented for architecture awareness)
 
@@ -100,9 +107,8 @@ Housekeeping instructions, recipe/cooking recommendations, personalized perk rec
 
 ## 8. Explicitly NOT yet decided — confirm with the user, don't assume
 
-- Exact reminder lead times (section 3.5)
-- Swipe-left exclusion permanence (section 3.2)
-- Reminder notification deep-link target (section 3.5)
+(Items decided on 2026-12-13 — reminders, swipe-left, memory encryption/retention/aggregation, onboarding, AI backend, push, cancel/reschedule, time zone — moved to OPEN-QUESTIONS.md "Resolved" and into the sections above.)
+
 - **What happens if none of the 6 offered time slots work** (section 3.4) — offer more rounds, let the customer propose a time, or something else?
 - **How multiple upcoming bookings are presented for selection** (section 3.1 step 2) — a list within the chat message, or the swipe-card pattern reused here too?
 - **What the AI does if the customer has no upcoming bookings AND doesn't want a new service** (section 3.1 step 3) — just wait idle, or offer something else (browse, past history, etc.)?
@@ -110,11 +116,6 @@ Housekeeping instructions, recipe/cooking recommendations, personalized perk rec
 - **Liked list mechanics** — is there a cap on how many helpers can be liked? Can a customer un-like? Does a liked helper ever get auto-removed (e.g. if they leave the platform)?
 - **Saver tab content scope** — is any real perk/discount content expected in the initial build, or is a placeholder/"coming soon" screen sufficient until Phase 2?
 - **Bottom tab order** — Chat / My Bookings / Saver / Profile is the assumed order; not explicitly confirmed.
-- Encryption approach for the memory system — at-rest vs end-to-end (section 6)
-- Data retention / deletion policy for AI memory (section 6)
-- Onboarding flow scope and social login timing (section 5)
-- **AI chatbot backend architecture**: runs via a backend proxy on the webapp's Next.js API (recommended, so Claude API keys never ship in the mobile bundle and tool-calling against the database happens server-side) — this is the assumed direction but should be explicitly confirmed before the AI integration work starts.
-- Push notification service specifics (Expo push service vs. a dedicated service)
 
 ## 9. Working process note
 
